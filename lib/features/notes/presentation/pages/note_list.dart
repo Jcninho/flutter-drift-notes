@@ -10,9 +10,7 @@ class NoteList extends StatefulWidget {
 }
 
 class _NoteListState extends State<NoteList> {
-  final List<Note> notes = [
-
-  ];
+  final List<Note> notes = [];
 
   final _formKey = GlobalKey<FormState>();
   final _titleController = TextEditingController();
