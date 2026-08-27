@@ -1,7 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_drift_notes/core/date_formater.dart';
-
-import 'package:flutter_drift_notes/models/note.dart';
+import 'package:flutter_drift_notes/data/app_database.dart';
 
 class NoteTile extends StatelessWidget {
   const NoteTile({
@@ -29,7 +28,7 @@ class NoteTile extends StatelessWidget {
       leading: CircleAvatar(
         backgroundColor: Colors.deepPurple.shade100,
         child: Text(
-          note.id,
+          note.title.substring(0, 1).toUpperCase(),
           style: const TextStyle(
             fontSize: 14,
             fontWeight: FontWeight.bold,

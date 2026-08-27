@@ -1,6 +1,6 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_drift_notes/data/app_database.dart';
 import 'package:flutter_drift_notes/features/notes/presentation/widgets/note_tile.dart';
-import 'package:flutter_drift_notes/models/note.dart';
 
 class NoteList extends StatefulWidget {
   const NoteList({super.key});
@@ -10,11 +10,11 @@ class NoteList extends StatefulWidget {
 }
 
 class _NoteListState extends State<NoteList> {
-  final List<Note> notes = [];
-
   final _formKey = GlobalKey<FormState>();
   final _titleController = TextEditingController();
   final _contentController = TextEditingController();
+
+  final _database = AppDatabase();
 
   @override
   void dispose() {
@@ -24,9 +24,7 @@ class _NoteListState extends State<NoteList> {
   }
 
   void _deleteNote(String id) {
-    setState(() {
-      notes.removeWhere((note) => note.id == id);
-    });
+    _database.deleteNote(id);
     ScaffoldMessenger.of(context).showSnackBar(
       const SnackBar(content: Text('Note supprimée')),
     );
@@ -34,23 +32,15 @@ class _NoteListState extends State<NoteList> {
 
   void _saveNote({Note? existingNote}) {
     if (_formKey.currentState!.validate()) {
-      setState(() {
-        if (existingNote != null) {
-          final index = notes.indexWhere((n) => n.id == existingNote.id);
-          notes[index] = existingNote.copyWith(
-            title: _titleController.text,
-            content: _contentController.text,
-          );
-        } else {
-          final newNote = Note(
-            id: (notes.length + 1).toString(),
-            title: _titleController.text,
-            content: _contentController.text,
-            createdAt: DateTime.now(),
-          );
-          notes.insert(0, newNote);
-        }
-      });
+      final note = Note(
+        id: existingNote?.id ?? DateTime.now().millisecondsSinceEpoch.toString(),
+        title: _titleController.text,
+        content: _contentController.text,
+        createdAt: existingNote?.createdAt ?? DateTime.now(),
+      );
+      
+      _database.saveNote(note);
+      
       Navigator.of(context).pop();
       _titleController.clear();
       _contentController.clear();
@@ -133,11 +123,24 @@ class _NoteListState extends State<NoteList> {
   Widget build(BuildContext context) {
     return Scaffold(
       appBar: AppBar(
-        title: Text('Mes Notes (${notes.length})'),
+        title: const Text('Mes Notes'),
         backgroundColor: Theme.of(context).colorScheme.inversePrimary,
       ),
-      body: notes.isEmpty
-          ? Center(
+      body: StreamBuilder<List<Note>>(
+        stream: _database.watchAllNotes(),
+        builder: (context, snapshot) {
+          if (snapshot.connectionState == ConnectionState.waiting) {
+            return const Center(child: CircularProgressIndicator());
+          }
+
+          if (snapshot.hasError) {
+            return Center(child: Text('Erreur: ${snapshot.error}'));
+          }
+
+          final notes = snapshot.data ?? [];
+
+          if (notes.isEmpty) {
+            return Center(
               child: Column(
                 mainAxisAlignment: MainAxisAlignment.center,
                 children: [
@@ -150,30 +153,35 @@ class _NoteListState extends State<NoteList> {
                   ),
                 ],
               ),
-            )
-          : ListView.builder(
-              padding: const EdgeInsets.symmetric(vertical: 8),
-              itemCount: notes.length,
-              itemBuilder: (context, index) {
-                final note = notes[index];
-                return Dismissible(
-                  key: Key(note.id),
-                  direction: DismissDirection.endToStart,
-                  background: Container(
-                    color: Colors.red,
-                    alignment: Alignment.centerRight,
-                    padding: const EdgeInsets.only(right: 20),
-                    child: const Icon(Icons.delete, color: Colors.white),
-                  ),
-                  onDismissed: (_) => _deleteNote(note.id),
-                  child: NoteTile(
-                    note: note,
-                    onDelete: () => _deleteNote(note.id),
-                    onEdit: () => _showNoteSheet(note: note),
-                  ),
-                );
-              },
-            ),
+            );
+          }
+
+          return ListView.separated(
+            padding: const EdgeInsets.symmetric(vertical: 8),
+            itemCount: notes.length,
+            separatorBuilder: (_, __) => const Divider(indent: 70),
+            itemBuilder: (context, index) {
+              final note = notes[index];
+              return Dismissible(
+                key: Key(note.id),
+                direction: DismissDirection.endToStart,
+                background: Container(
+                  color: Colors.red,
+                  alignment: Alignment.centerRight,
+                  padding: const EdgeInsets.only(right: 20),
+                  child: const Icon(Icons.delete, color: Colors.white),
+                ),
+                onDismissed: (_) => _deleteNote(note.id),
+                child: NoteTile(
+                  note: note,
+                  onDelete: () => _deleteNote(note.id),
+                  onEdit: () => _showNoteSheet(note: note),
+                ),
+              );
+            },
+          );
+        },
+      ),
       floatingActionButton: FloatingActionButton(
         onPressed: () => _showNoteSheet(),
         child: const Icon(Icons.add),
